@@ -48,8 +48,8 @@ def calculate_head_to_head_stats(owner1, owner2, games_df):
     elim_owner1_win_pct = elim_owner1_wins / elim_total_games if elim_total_games > 0 else 0
     elim_owner2_win_pct = elim_owner2_wins / elim_total_games if elim_total_games > 0 else 0
 
-    # Calculate total games (all h2h games)
-    total_games = len(h2h_games)
+    # Calculate total games (all h2h games excluding Playoff Purgatory)
+    total_games = overall_total_games
 
     # Calculate points scored by each owner in h2h matchups
     owner1_points = 0
@@ -219,14 +219,14 @@ def display_head_to_head_comparison(games_df, all_owners):
         st.metric(
             "Total Games",
             stats['total_games'],
-            help="All head-to-head games"
+            help="All head-to-head games excluding Playoff Purgatory"
         )
 
     with col2:
         st.metric(
             "Elimination Games",
             stats['elim_total_games'],
-            help="Playoff games only"
+            help="Playoff games excluding Playoff Purgatory"
         )
 
     with col3:

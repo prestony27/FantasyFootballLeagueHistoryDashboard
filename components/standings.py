@@ -130,6 +130,10 @@ def create_season_standings(year, year_games, year_teams):
         total_games = total_wins + total_losses + total_ties
         win_pct = (total_wins + 0.5 * total_ties) / total_games if total_games > 0 else 0
 
+        # Calculate points per game
+        ppg_for = total_points_for / total_games if total_games > 0 else 0
+        ppg_against = total_points_against / total_games if total_games > 0 else 0
+
         season_standings_data.append({
             'Seed': int(playoff_seed),
             'Owner': owner,
@@ -140,6 +144,8 @@ def create_season_standings(year, year_games, year_teams):
             'Win %': win_pct,
             'Points For': total_points_for,
             'Points Against': total_points_against,
+            'PF/Game': ppg_for,
+            'PA/Game': ppg_against,
             'Roster Moves': int(roster_moves)
         })
 
@@ -152,6 +158,8 @@ def create_season_standings(year, year_games, year_teams):
     display_season_standings['Win %'] = display_season_standings['Win %'].apply(lambda x: f"{x*100:.1f}%")
     display_season_standings['Points For'] = display_season_standings['Points For'].apply(lambda x: f"{x:,.0f}")
     display_season_standings['Points Against'] = display_season_standings['Points Against'].apply(lambda x: f"{x:,.0f}")
+    display_season_standings['PF/Game'] = display_season_standings['PF/Game'].apply(lambda x: f"{x:.2f}")
+    display_season_standings['PA/Game'] = display_season_standings['PA/Game'].apply(lambda x: f"{x:.2f}")
 
     return display_season_standings
 

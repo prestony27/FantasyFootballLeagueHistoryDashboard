@@ -5,6 +5,8 @@ from components.filters import create_multiselect_filters, apply_filters
 from components.standings import create_alltime_standings, create_season_standings, display_standings_table
 from components.playoff_bracket import create_playoff_bracket
 from components.head_to_head import display_head_to_head_comparison
+from components.schedule_comparison import display_schedule_comparison
+from components.record_books import display_record_books_tab
 
 # Page configuration
 st.set_page_config(
@@ -22,7 +24,7 @@ st.markdown("---")
 
 # Create tabs
 available_years = get_unique_years(games_df)
-tab_names = ["Summary"] + [str(year) for year in available_years]
+tab_names = ["Summary", "League Records"] + [str(year) for year in available_years]
 tabs = st.tabs(tab_names)
 
 # ============================================================================
@@ -71,9 +73,15 @@ with tabs[0]:
     display_head_to_head_comparison(games_df, all_owners)
 
 # ============================================================================
+# LEAGUE RECORDS TAB
+# ============================================================================
+with tabs[1]:
+    display_record_books_tab(games_df, teams_df)
+
+# ============================================================================
 # SEASON TABS
 # ============================================================================
-for idx, year in enumerate(available_years, start=1):
+for idx, year in enumerate(available_years, start=2):
     with tabs[idx]:
         st.header(f"{year} Season")
 
@@ -107,6 +115,11 @@ for idx, year in enumerate(available_years, start=1):
 
         season_standings = create_season_standings(year, year_games, year_teams)
         display_standings_table(season_standings)
+
+        st.markdown("---")
+
+        # Schedule Comparison
+        display_schedule_comparison(year, year_games)
 
         st.markdown("---")
 
