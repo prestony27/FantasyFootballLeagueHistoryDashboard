@@ -9,7 +9,23 @@ from utils.record_calculations import (
     calculate_highest_scoring_game,
     calculate_lowest_scoring_game,
     calculate_highest_scoring_matchup,
-    calculate_lowest_scoring_matchup
+    calculate_lowest_scoring_matchup,
+    calculate_longest_winning_streak,
+    calculate_longest_losing_streak,
+    calculate_longest_regular_season_winning_streak,
+    calculate_longest_regular_season_losing_streak,
+    calculate_longest_playoff_winning_streak,
+    calculate_longest_playoff_losing_streak,
+    calculate_highest_scoring_season_total,
+    calculate_lowest_scoring_season_total,
+    calculate_highest_scoring_season_avg,
+    calculate_lowest_scoring_season_avg,
+    calculate_highest_scoring_playoffs,
+    calculate_lowest_scoring_playoffs,
+    calculate_longest_playoff_streak,
+    calculate_longest_playoff_drought,
+    calculate_biggest_blowout,
+    calculate_all_ties
 )
 
 
@@ -18,27 +34,128 @@ RECORD_CATEGORIES = {
     'Most Regular Season Wins': {
         'function': calculate_most_regular_season_wins,
         'value_label': 'Wins',
-        'format': 'int'
+        'format': 'int',
+        'needs_teams': True
+    },
+    'Longest Winning Streak': {
+        'function': calculate_longest_winning_streak,
+        'value_label': 'Games',
+        'format': 'int',
+        'needs_teams': False
+    },
+    'Longest Losing Streak': {
+        'function': calculate_longest_losing_streak,
+        'value_label': 'Games',
+        'format': 'int',
+        'needs_teams': False
+    },
+    'Longest Regular Season Winning Streak': {
+        'function': calculate_longest_regular_season_winning_streak,
+        'value_label': 'Games',
+        'format': 'int',
+        'needs_teams': False
+    },
+    'Longest Regular Season Losing Streak': {
+        'function': calculate_longest_regular_season_losing_streak,
+        'value_label': 'Games',
+        'format': 'int',
+        'needs_teams': False
+    },
+    'Longest Playoff Winning Streak': {
+        'function': calculate_longest_playoff_winning_streak,
+        'value_label': 'Games',
+        'format': 'int',
+        'needs_teams': False
+    },
+    'Longest Playoff Losing Streak': {
+        'function': calculate_longest_playoff_losing_streak,
+        'value_label': 'Games',
+        'format': 'int',
+        'needs_teams': False
+    },
+    'Longest Playoff Appearance Streak': {
+        'function': calculate_longest_playoff_streak,
+        'value_label': 'Seasons',
+        'format': 'int',
+        'needs_teams': True
+    },
+    'Longest Playoff Drought': {
+        'function': calculate_longest_playoff_drought,
+        'value_label': 'Seasons',
+        'format': 'int',
+        'needs_teams': True
+    },
+    'Highest Scoring Regular Season': {
+        'function': calculate_highest_scoring_season_total,
+        'value_label': 'Total Points',
+        'format': 'float',
+        'needs_teams': True
+    },
+    'Lowest Scoring Regular Season': {
+        'function': calculate_lowest_scoring_season_total,
+        'value_label': 'Total Points',
+        'format': 'float',
+        'needs_teams': True
+    },
+    'Highest Scoring Playoffs': {
+        'function': calculate_highest_scoring_playoffs,
+        'value_label': 'Total Points',
+        'format': 'float',
+        'needs_teams': True
+    },
+    'Lowest Scoring Playoffs': {
+        'function': calculate_lowest_scoring_playoffs,
+        'value_label': 'Total Points',
+        'format': 'float',
+        'needs_teams': True
+    },
+    'Highest Scoring Season (Average)': {
+        'function': calculate_highest_scoring_season_avg,
+        'value_label': 'PPG',
+        'format': 'float',
+        'needs_teams': True
+    },
+    'Lowest Scoring Season (Average)': {
+        'function': calculate_lowest_scoring_season_avg,
+        'value_label': 'PPG',
+        'format': 'float',
+        'needs_teams': True
     },
     'Highest Scoring Game': {
         'function': calculate_highest_scoring_game,
         'value_label': 'Points',
-        'format': 'float'
+        'format': 'float',
+        'needs_teams': False
     },
     'Lowest Scoring Game': {
         'function': calculate_lowest_scoring_game,
         'value_label': 'Points',
-        'format': 'float'
+        'format': 'float',
+        'needs_teams': False
     },
     'Highest Scoring Matchup': {
         'function': calculate_highest_scoring_matchup,
         'value_label': 'Combined Points',
-        'format': 'float'
+        'format': 'float',
+        'needs_teams': False
     },
     'Lowest Scoring Matchup': {
         'function': calculate_lowest_scoring_matchup,
         'value_label': 'Combined Points',
-        'format': 'float'
+        'format': 'float',
+        'needs_teams': False
+    },
+    'Biggest Blowout': {
+        'function': calculate_biggest_blowout,
+        'value_label': 'Margin',
+        'format': 'float',
+        'needs_teams': False
+    },
+    'Ties': {
+        'function': calculate_all_ties,
+        'value_label': 'Score',
+        'format': 'float',
+        'needs_teams': False
     }
 }
 
@@ -126,7 +243,7 @@ def display_top_by_owner_section(records, value_label, format_type):
         display_data.append({
             'Owner': record['owner'],
             value_label: format_value(record['value'], format_type),
-            'Season': record['season'],
+            'Season': str(record['season']),  # Convert to string to avoid comma separator
             'Details': record['details']
         })
 
@@ -157,7 +274,7 @@ def display_top_20_table(records, value_label, format_type):
             'Rank': idx,
             'Owner': record['owner'],
             value_label: format_value(record['value'], format_type),
-            'Season': record['season'],
+            'Season': str(record['season']),  # Convert to string to avoid comma separator
             'Details': record['details']
         })
 
@@ -197,9 +314,11 @@ def display_record_books_tab(games_df, teams_df):
         # Calculate records
         with st.spinner(f"Calculating {selected_category}..."):
             # Check if function needs teams_df
-            if selected_category == 'Most Regular Season Wins':
+            if category_info.get('needs_teams', False):
+                # Needs both games_df and teams_df
                 records = category_info['function'](games_df, teams_df)
             else:
+                # Only needs games_df
                 records = category_info['function'](games_df)
 
         value_label = category_info['value_label']

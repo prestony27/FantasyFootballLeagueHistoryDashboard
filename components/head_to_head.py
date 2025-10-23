@@ -48,14 +48,11 @@ def calculate_head_to_head_stats(owner1, owner2, games_df):
     elim_owner1_win_pct = elim_owner1_wins / elim_total_games if elim_total_games > 0 else 0
     elim_owner2_win_pct = elim_owner2_wins / elim_total_games if elim_total_games > 0 else 0
 
-    # Calculate total games (all h2h games excluding Playoff Purgatory)
-    total_games = overall_total_games
-
-    # Calculate points scored by each owner in h2h matchups
+    # Calculate points scored by each owner in h2h matchups (excluding Playoff Purgatory)
     owner1_points = 0
     owner2_points = 0
 
-    for _, game in h2h_games.iterrows():
+    for _, game in overall_games.iterrows():
         if game['HomeManager'] == owner1:
             owner1_points += game['HomeScore']
             owner2_points += game['AwayScore']
@@ -63,7 +60,8 @@ def calculate_head_to_head_stats(owner1, owner2, games_df):
             owner1_points += game['AwayScore']
             owner2_points += game['HomeScore']
 
-    # Calculate points per game
+    # Calculate points per game (excluding Playoff Purgatory)
+    total_games = overall_total_games
     owner1_ppg = owner1_points / total_games if total_games > 0 else 0
     owner2_ppg = owner2_points / total_games if total_games > 0 else 0
 

@@ -130,9 +130,10 @@ def create_season_standings(year, year_games, year_teams):
         total_games = total_wins + total_losses + total_ties
         win_pct = (total_wins + 0.5 * total_ties) / total_games if total_games > 0 else 0
 
-        # Calculate points per game
-        ppg_for = total_points_for / total_games if total_games > 0 else 0
-        ppg_against = total_points_against / total_games if total_games > 0 else 0
+        # Calculate points per game - don't include ties in game count since they already have a winner/loser
+        games_for_avg = total_wins + total_losses
+        ppg_for = total_points_for / games_for_avg if games_for_avg > 0 else 0
+        ppg_against = total_points_against / games_for_avg if games_for_avg > 0 else 0
 
         season_standings_data.append({
             'Seed': int(playoff_seed),

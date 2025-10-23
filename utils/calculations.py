@@ -150,6 +150,50 @@ def calculate_owner_team_stats(owner, teams_df, selected_years=None):
     }
 
 
+def count_rs_scoring_titles(owner, full_games_df):
+    """
+    Count how many times an owner has led the league in regular season scoring
+
+    Args:
+        owner (str): Owner name
+        full_games_df (DataFrame): Full unfiltered games data
+
+    Returns:
+        int: Number of times owner led the league in regular season scoring
+    """
+    # Get all regular season games
+    rs_games = full_games_df[full_games_df['Game Type'] == 'Regular Season']
+
+    # Get all unique years
+    all_years = rs_games['Year'].unique()
+
+    titles = 0
+
+    for year in all_years:
+        year_games = rs_games[rs_games['Year'] == year]
+
+        # Get all owners for this year (exclude BYE)
+        all_owners = pd.concat([year_games['HomeManager'], year_games['AwayManager']]).unique()
+        all_owners = [o for o in all_owners if o != 'BYE']
+
+        # Calculate total points for each owner
+        owner_points = {}
+        for o in all_owners:
+            home_games = year_games[year_games['HomeManager'] == o]
+            away_games = year_games[year_games['AwayManager'] == o]
+            total_points = home_games['HomeScore'].sum() + away_games['AwayScore'].sum()
+            owner_points[o] = total_points
+
+        # Find the owner with the most points
+        if owner_points:
+            max_points = max(owner_points.values())
+            # Check if this owner has the max points (accounting for ties)
+            if owner in owner_points and owner_points[owner] == max_points:
+                titles += 1
+
+    return titles
+
+
 def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, full_games_df=None):
     """
     Calculate comprehensive statistics for an owner
@@ -159,7 +203,7 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
         games_df (DataFrame): Games data (may be filtered)
         teams_df (DataFrame): Teams data
         selected_years (list, optional): List of years to filter by
-        full_games_df (DataFrame, optional): Full unfiltered games data for BYE calculation
+        full_games_df (DataFrame, optional): Full unfiltered games data for BYE calculation and RS scoring titles
 
     Returns:
         dict: Complete statistics for the owner
@@ -173,8 +217,8 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
     # Calculate win percentage
     win_pct = calculate_win_percentage(record['wins'], record['losses'], record['ties'])
 
-    # Calculate averages
-    total_games = record['wins'] + record['losses'] + record['ties']
+    # Calculate averages - don't include ties in game count since they already have a winner/loser
+    total_games = record['wins'] + record['losses']
     avg_points_for = points['points_for'] / total_games if total_games > 0 else 0
     avg_points_against = points['points_against'] / total_games if total_games > 0 else 0
 
@@ -184,6 +228,10 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
     # Count byes - use full_games_df if provided, otherwise use filtered games_df
     bye_games_df = full_games_df if full_games_df is not None else games_df
     total_byes = count_byes(owner, bye_games_df)
+
+    # Count RS scoring titles - use full_games_df if provided, otherwise use filtered games_df
+    rs_titles_df = full_games_df if full_games_df is not None else games_df
+    rs_scoring_titles = count_rs_scoring_titles(owner, rs_titles_df)
 
     # Combine all stats
     return {
@@ -200,6 +248,7 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
         'Championships': team_stats['championships'],
         'Sackos': team_stats['sackos'],
         'Byes': total_byes,
+        'RS Scoring Titles': rs_scoring_titles,
         'Roster Moves': team_stats['total_roster_moves'],
         'Avg Roster Moves': team_stats['avg_roster_moves'],
         'Avg Seed': team_stats['avg_seed']
