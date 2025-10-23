@@ -205,3 +205,20 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Project-specific
+CLAUDE.md
+
+# Streamlit
+.streamlit/
+
+# Test output files
+*_Combined.csv
+*_2025.csv
+test_*.py
+!test_espn_api_v2.py
