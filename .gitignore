@@ -213,6 +213,7 @@ __marimo__/
 
 # Project-specific
 CLAUDE.md
+DEPLOYMENT.md
 
 # Streamlit
 .streamlit/
