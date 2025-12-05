@@ -174,6 +174,6 @@ def display_standings_table(standings_df):
     """
     st.dataframe(
         standings_df,
-        use_container_width=True,
+        width='stretch',
         hide_index=True
     )

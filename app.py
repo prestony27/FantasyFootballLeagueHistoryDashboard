@@ -139,7 +139,7 @@ for idx, year in enumerate(available_years, start=2):
 
         st.dataframe(
             game_log,
-            use_container_width=True,
+            width='stretch',
             hide_index=True
         )
 

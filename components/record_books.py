@@ -251,7 +251,7 @@ def display_top_by_owner_section(records, value_label, format_type):
 
     st.dataframe(
         df,
-        use_container_width=True,
+        width='stretch',
         hide_index=True
     )
 
@@ -282,7 +282,7 @@ def display_top_20_table(records, value_label, format_type):
 
     st.dataframe(
         df,
-        use_container_width=True,
+        width='stretch',
         hide_index=True
     )
 

@@ -251,7 +251,7 @@ def display_head_to_head_comparison(games_df, all_owners):
     if not h2h_games_table.empty:
         st.dataframe(
             h2h_games_table,
-            use_container_width=True,
+            width='stretch',
             hide_index=True
         )
     else:
