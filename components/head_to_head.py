@@ -141,6 +141,148 @@ def get_head_to_head_games(owner1, owner2, games_df):
     return pd.DataFrame(display_games)
 
 
+def build_h2h_matrix_data(all_owners, games_df):
+    """
+    Build complete matrix data for all head-to-head matchups
+
+    Args:
+        all_owners (list): List of all owner names
+        games_df (DataFrame): All games data
+
+    Returns:
+        dict: {
+            'matrix_data': dict[owner1][owner2] -> {record_text, has_games, is_diagonal},
+            'owners': list of owners (sorted by custom order)
+        }
+    """
+    # Define custom ordering for matrix display
+    CUSTOM_ORDER = [
+        'Zaq', 'Clark', 'OP', 'Tanner', 'Preston',
+        'Trask', 'Clayton', 'AJ', 'Teddy', 'Kyle',
+        'Evan', 'Frank', 'Brandon', 'Rajan', 'Blake'
+    ]
+
+    # Calculate overall records for all owners (exclude Playoff Purgatory)
+    overall_games = games_df[games_df['Game Type'] != 'Playoff Purgatory']
+    owner_records = {}
+
+    for owner in all_owners:
+        owner_games = overall_games[
+            (overall_games['HomeManager'] == owner) | (overall_games['AwayManager'] == owner)
+        ]
+        wins = len(owner_games[owner_games['Win'] == owner])
+        losses = len(owner_games[owner_games['Loss'] == owner])
+        ties = len(owner_games[owner_games['Tie?'] == True])
+        total = wins + losses + ties
+
+        if total > 0:
+            win_pct = (wins + 0.5 * ties) / total
+        else:
+            win_pct = 0
+
+        owner_records[owner] = {
+            'wins': wins,
+            'losses': losses,
+            'ties': ties,
+            'win_pct': win_pct
+        }
+
+    # Sort owners by custom order (owners not in list appear at end alphabetically)
+    order_map = {owner: i for i, owner in enumerate(CUSTOM_ORDER)}
+    sorted_owners = sorted(
+        all_owners,
+        key=lambda o: (0, order_map[o]) if o in order_map else (1, o)
+    )
+
+    # Build matrix: for each owner pair, get their head-to-head record
+    matrix_data = {}
+    for row_owner in sorted_owners:
+        matrix_data[row_owner] = {}
+        for col_owner in sorted_owners:
+            # Check if diagonal (same owner)
+            if row_owner == col_owner:
+                matrix_data[row_owner][col_owner] = {
+                    'record_text': '',
+                    'has_games': False,
+                    'is_diagonal': True
+                }
+            else:
+                # Use existing function to get head-to-head stats
+                h2h_stats = calculate_head_to_head_stats(row_owner, col_owner, games_df)
+
+                # Check if they ever played each other (in overall record)
+                if h2h_stats is None or h2h_stats['overall_total_games'] == 0:
+                    # Never played
+                    matrix_data[row_owner][col_owner] = {
+                        'record_text': '',
+                        'has_games': False,
+                        'is_diagonal': False
+                    }
+                else:
+                    # Format record as "W-L"
+                    record_text = f"{h2h_stats['overall_owner1_wins']}-{h2h_stats['overall_owner2_wins']}"
+                    matrix_data[row_owner][col_owner] = {
+                        'record_text': record_text,
+                        'has_games': True,
+                        'is_diagonal': False
+                    }
+
+    return {
+        'matrix_data': matrix_data,
+        'owners': sorted_owners
+    }
+
+
+def create_h2h_matrix_dataframe(matrix_result):
+    """
+    Create formatted DataFrame with color-coded cell backgrounds for H2H matrix display
+
+    Args:
+        matrix_result (dict): Output from build_h2h_matrix_data()
+
+    Returns:
+        pandas.io.formats.style.Styler: Styled DataFrame with background colors
+            - Black: Diagonal cells (same owner) or never played
+            - White: Has games between owners
+    """
+    owners = matrix_result['owners']
+    matrix_data = matrix_result['matrix_data']
+
+    # Build DataFrame with formatted cells
+    data = {}
+    for col_owner in owners:
+        data[col_owner] = [
+            matrix_data[row_owner][col_owner]['record_text']
+            for row_owner in owners
+        ]
+
+    df = pd.DataFrame(data, index=owners)
+    df.index.name = "vs"
+
+    # Apply background colors and text color using pandas Styler
+    def apply_background_color(data):
+        """Apply background colors and text to entire DataFrame based on cell metadata"""
+        styled = pd.DataFrame('', index=data.index, columns=data.columns)
+
+        for row_idx, row_owner in enumerate(data.index):
+            for col_idx, col_owner in enumerate(data.columns):
+                cell_data = matrix_data[row_owner][col_owner]
+
+                if cell_data['is_diagonal'] or not cell_data['has_games']:
+                    # Black background, white text for diagonal or never played
+                    styled.iloc[row_idx, col_idx] = 'background-color: #000000; color: white; text-align: center !important'
+                else:
+                    # White background, black text for actual matchups
+                    styled.iloc[row_idx, col_idx] = 'background-color: #FFFFFF; color: black; text-align: center !important'
+
+        return styled
+
+    # Create and return Styler object with background colors and centered text
+    styler = df.style.apply(apply_background_color, axis=None).set_properties(**{'text-align': 'center'})
+
+    return styler
+
+
 def display_head_to_head_comparison(games_df, all_owners):
     """
     Display head-to-head comparison component with owner selectors
@@ -256,3 +398,28 @@ def display_head_to_head_comparison(games_df, all_owners):
         )
     else:
         st.info("No games found")
+
+    # Add separator
+    st.markdown("---")
+    st.subheader("All-Time Head-to-Head Matrix")
+
+    st.markdown("""
+    This matrix shows all-time head-to-head records between every pair of owners.
+
+    - **Black cells**: Owners never played each other (or same owner)
+    - **Format**: `Wins-Losses`
+    - Excludes Playoff Purgatory games (matches existing H2H calculation)
+    """)
+
+    # Build and display matrix
+    with st.spinner("Calculating head-to-head matrix..."):
+        matrix_result = build_h2h_matrix_data(all_owners, games_df)
+
+    matrix_df = create_h2h_matrix_dataframe(matrix_result)
+
+    st.dataframe(
+        matrix_df,
+        width='stretch'
+    )
+
+    st.caption("How to read: Cell [Row Owner, Column Owner] = Row Owner's record against Column Owner")

@@ -25,7 +25,20 @@ from utils.record_calculations import (
     calculate_longest_playoff_streak,
     calculate_longest_playoff_drought,
     calculate_biggest_blowout,
-    calculate_all_ties
+    calculate_all_ties,
+    # New roster-based records
+    calculate_highest_scoring_player,
+    calculate_highest_scoring_qb,
+    calculate_highest_scoring_rb,
+    calculate_highest_scoring_wr,
+    calculate_highest_scoring_te,
+    calculate_highest_scoring_k,
+    calculate_highest_scoring_dst,
+    calculate_highest_scoring_incorrectly_benched,
+    calculate_best_roster_efficiency_season,
+    calculate_best_decision_pct_season,
+    calculate_highest_potential_win_diff,
+    calculate_lowest_potential_win_diff
 )
 
 
@@ -156,6 +169,91 @@ RECORD_CATEGORIES = {
         'value_label': 'Score',
         'format': 'float',
         'needs_teams': False
+    },
+    # Roster-based records (2019-2024 only)
+    'Highest Scoring Player (Single Week)': {
+        'function': calculate_highest_scoring_player,
+        'value_label': 'Points',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Highest Scoring QB (Single Week)': {
+        'function': calculate_highest_scoring_qb,
+        'value_label': 'Points',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Highest Scoring RB (Single Week)': {
+        'function': calculate_highest_scoring_rb,
+        'value_label': 'Points',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Highest Scoring WR (Single Week)': {
+        'function': calculate_highest_scoring_wr,
+        'value_label': 'Points',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Highest Scoring TE (Single Week)': {
+        'function': calculate_highest_scoring_te,
+        'value_label': 'Points',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Highest Scoring K (Single Week)': {
+        'function': calculate_highest_scoring_k,
+        'value_label': 'Points',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Highest Scoring D/ST (Single Week)': {
+        'function': calculate_highest_scoring_dst,
+        'value_label': 'Points',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Highest Scoring Benched Player (Should Have Started)': {
+        'function': calculate_highest_scoring_incorrectly_benched,
+        'value_label': 'Points',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Best Roster Efficiency (Season)': {
+        'function': calculate_best_roster_efficiency_season,
+        'value_label': 'Efficiency %',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Best Decision % (Season)': {
+        'function': calculate_best_decision_pct_season,
+        'value_label': 'Decision %',
+        'format': 'float',
+        'needs_teams': False,
+        'needs_rosters': True
+    },
+    'Highest Potential Win Differential': {
+        'function': calculate_highest_potential_win_diff,
+        'value_label': 'Games',
+        'format': 'int',
+        'needs_teams': False,
+        'needs_rosters': False
+    },
+    'Lowest Potential Win Differential': {
+        'function': calculate_lowest_potential_win_diff,
+        'value_label': 'Games',
+        'format': 'int',
+        'needs_teams': False,
+        'needs_rosters': False
     }
 }
 
@@ -287,13 +385,14 @@ def display_top_20_table(records, value_label, format_type):
     )
 
 
-def display_record_books_tab(games_df, teams_df):
+def display_record_books_tab(games_df, teams_df, rosters_df=None):
     """
     Display the League Record Books tab
 
     Args:
         games_df (DataFrame): Games data
         teams_df (DataFrame): Teams data
+        rosters_df (DataFrame, optional): Rosters data (2019-2024 only)
     """
     st.header("📖 League Record Books")
 
@@ -311,10 +410,25 @@ def display_record_books_tab(games_df, teams_df):
     if selected_category:
         category_info = RECORD_CATEGORIES[selected_category]
 
+        # Show info message for roster-based records
+        if category_info.get('needs_rosters', False):
+            st.info("📊 Roster-based records available for 2019-2024 seasons only")
+
         # Calculate records
         with st.spinner(f"Calculating {selected_category}..."):
-            # Check if function needs teams_df
-            if category_info.get('needs_teams', False):
+            # Check if function needs rosters_df
+            if category_info.get('needs_rosters', False):
+                # Needs rosters_df (and possibly games_df)
+                if rosters_df is None or rosters_df.empty:
+                    st.warning("Roster data not available. This record requires roster data from 2019-2024 seasons.")
+                    return
+
+                # Check if also needs games_df (for efficiency/decision % calculations)
+                if 'efficiency' in selected_category.lower() or 'decision' in selected_category.lower() or 'benched' in selected_category.lower():
+                    records = category_info['function'](rosters_df, games_df)
+                else:
+                    records = category_info['function'](rosters_df)
+            elif category_info.get('needs_teams', False):
                 # Needs both games_df and teams_df
                 records = category_info['function'](games_df, teams_df)
             else:

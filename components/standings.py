@@ -36,7 +36,7 @@ def format_standings_display(standings_df):
     return display_standings
 
 
-def create_alltime_standings(games_df, teams_df, filtered_games, selected_owners, selected_years):
+def create_alltime_standings(games_df, teams_df, filtered_games, selected_owners, selected_years, rosters_df=None):
     """
     Create all-time standings table
 
@@ -46,16 +46,17 @@ def create_alltime_standings(games_df, teams_df, filtered_games, selected_owners
         filtered_games (DataFrame): Filtered games based on year/game type filters
         selected_owners (list): List of selected owners
         selected_years (list): List of selected years
+        rosters_df (DataFrame, optional): Roster data for roster management stats (2019+ only)
 
     Returns:
-        DataFrame: Formatted standings dataframe ready for display
+        DataFrame: Unformatted standings dataframe ready for styling
     """
     standings_data = []
 
     for owner in selected_owners:
         # Calculate all stats for this owner
         # Pass full games_df for BYE calculation, filtered_games for other stats
-        stats = calculate_all_owner_stats(owner, filtered_games, teams_df, selected_years, games_df)
+        stats = calculate_all_owner_stats(owner, filtered_games, teams_df, selected_years, games_df, rosters_df)
         standings_data.append(stats)
 
     # Create standings dataframe
@@ -64,13 +65,11 @@ def create_alltime_standings(games_df, teams_df, filtered_games, selected_owners
     # Sort by winning percentage (descending)
     standings = standings.sort_values('Win %', ascending=False).reset_index(drop=True)
 
-    # Format for display
-    display_standings = format_standings_display(standings)
-
-    return display_standings
+    # Return UNFORMATTED dataframe so styling can be applied
+    return standings
 
 
-def create_season_standings(year, year_games, year_teams):
+def create_season_standings(year, year_games, year_teams, year_rosters=None):
     """
     Create season standings table (regular season only)
 
@@ -78,9 +77,10 @@ def create_season_standings(year, year_games, year_teams):
         year (int): Season year
         year_games (DataFrame): Games from this season
         year_teams (DataFrame): Teams from this season
+        year_rosters (DataFrame, optional): Rosters data for this season (2019+ only)
 
     Returns:
-        DataFrame: Formatted season standings dataframe ready for display
+        DataFrame: Unformatted season standings dataframe ready for styling
     """
     # Filter to only regular season games
     regular_season_games = year_games[year_games['Game Type'] == 'Regular Season']
@@ -154,15 +154,259 @@ def create_season_standings(year, year_games, year_teams):
     season_standings = pd.DataFrame(season_standings_data)
     season_standings = season_standings.sort_values('Seed').reset_index(drop=True)
 
-    # Format for display
-    display_season_standings = season_standings.copy()
-    display_season_standings['Win %'] = display_season_standings['Win %'].apply(lambda x: f"{x*100:.1f}%")
-    display_season_standings['Points For'] = display_season_standings['Points For'].apply(lambda x: f"{x:,.0f}")
-    display_season_standings['Points Against'] = display_season_standings['Points Against'].apply(lambda x: f"{x:,.0f}")
-    display_season_standings['PF/Game'] = display_season_standings['PF/Game'].apply(lambda x: f"{x:.2f}")
-    display_season_standings['PA/Game'] = display_season_standings['PA/Game'].apply(lambda x: f"{x:.2f}")
+    # Add roster management data if available (2019+)
+    if year_rosters is not None and not year_rosters.empty and year >= 2019:
+        from utils.roster_optimizer import calculate_season_roster_efficiency
 
-    return display_season_standings
+        efficiency_df = calculate_season_roster_efficiency(year_rosters, year_games, year)
+
+        if not efficiency_df.empty:
+            # Merge efficiency data with standings
+            # Select only columns we want to add
+            efficiency_cols = efficiency_df[['Owner', 'OptimalPoints', 'Efficiency%',
+                                              'Decision%', 'PointsLeftOnBench', 'AvgLeftOnBench']]
+
+            season_standings = season_standings.merge(efficiency_cols, on='Owner', how='left')
+
+    # Return UNFORMATTED dataframe so styling can be applied
+    return season_standings
+
+
+def display_season_standings_with_styling(standings_df, year):
+    """
+    Display season standings with color-coded styling
+
+    Args:
+        standings_df (DataFrame): Unformatted standings data
+        year (int): Season year (for conditional display of roster columns)
+    """
+    # Define pastel colors for highlighting
+    GREEN_PASTEL = '#D4EDDA'  # Best values
+    RED_PASTEL = '#F8D7DA'    # Worst values
+
+    def highlight_min_max(series, inverse=False):
+        """
+        Highlight min/max values with color coding
+
+        Args:
+            series: Pandas Series of numeric values
+            inverse: If True, min=best (green), max=worst (red)
+
+        Returns:
+            List of CSS style strings
+        """
+        if series.empty or len(series) < 2:
+            return [''] * len(series)
+
+        min_val = series.min()
+        max_val = series.max()
+
+        if min_val == max_val:
+            return [''] * len(series)
+
+        styles = []
+        for val in series:
+            if pd.isna(val):
+                styles.append('')
+            elif inverse:
+                if val == min_val:
+                    styles.append(f'background-color: {GREEN_PASTEL}; color: black; font-weight: bold')
+                elif val == max_val:
+                    styles.append(f'background-color: {RED_PASTEL}; color: black; font-weight: bold')
+                else:
+                    styles.append('')
+            else:
+                if val == max_val:
+                    styles.append(f'background-color: {GREEN_PASTEL}; color: black; font-weight: bold')
+                elif val == min_val:
+                    styles.append(f'background-color: {RED_PASTEL}; color: black; font-weight: bold')
+                else:
+                    styles.append('')
+
+        return styles
+
+    # Check if roster columns exist
+    has_roster_data = 'OptimalPoints' in standings_df.columns
+
+    # Start building styled dataframe
+    styled_df = standings_df.style
+
+    # Apply color coding to existing columns
+    styled_df = styled_df\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Points For'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=True), subset=['Points Against'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['PF/Game'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=True), subset=['PA/Game'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Win %'], axis=0)
+
+    # Apply color coding to roster columns if they exist
+    if has_roster_data:
+        styled_df = styled_df\
+            .apply(lambda col: highlight_min_max(col, inverse=False), subset=['OptimalPoints'], axis=0)\
+            .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Efficiency%'], axis=0)\
+            .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Decision%'], axis=0)\
+            .apply(lambda col: highlight_min_max(col, inverse=True), subset=['PointsLeftOnBench'], axis=0)\
+            .apply(lambda col: highlight_min_max(col, inverse=True), subset=['AvgLeftOnBench'], axis=0)
+
+    # Apply number formatting
+    format_dict = {
+        'Win %': lambda x: f"{x*100:.1f}%",
+        'Points For': '{:,.0f}',
+        'Points Against': '{:,.0f}',
+        'PF/Game': '{:.2f}',
+        'PA/Game': '{:.2f}'
+    }
+
+    # Add roster column formatting if they exist
+    if has_roster_data:
+        format_dict.update({
+            'OptimalPoints': '{:,.0f}',
+            'Efficiency%': '{:.2f}%',
+            'Decision%': '{:.2f}%',
+            'PointsLeftOnBench': '{:,.0f}',
+            'AvgLeftOnBench': '{:.1f}'
+        })
+
+    styled_df = styled_df.format(format_dict)
+
+    # Display styled table
+    st.dataframe(
+        styled_df,
+        width='stretch',
+        hide_index=True
+    )
+
+    # Add interpretation text if roster data exists
+    if has_roster_data:
+        st.markdown("---")
+        st.markdown("**How to Read Roster Management Columns:**")
+        st.markdown("- **OptimalPoints**: Maximum possible points if optimal lineup was set each week (regular season)")
+        st.markdown("- **Efficiency%**: How efficiently lineups were set (Points For / OptimalPoints × 100)")
+        st.markdown("- **Decision%**: Percentage of optimal lineup players actually started")
+        st.markdown("- **PointsLeftOnBench**: Total points left on bench (OptimalPoints - Points For)")
+        st.markdown("- **AvgLeftOnBench**: Average points left on bench per week")
+        st.markdown("- **Color Coding**: 🟢 Green = Best, 🔴 Red = Worst (only min/max highlighted)")
+
+
+def display_alltime_standings_with_styling(standings_df):
+    """
+    Display all-time standings with color-coded styling
+
+    Args:
+        standings_df (DataFrame): Unformatted standings data
+    """
+    # Define pastel colors for highlighting
+    GREEN_PASTEL = '#D4EDDA'  # Best values
+    RED_PASTEL = '#F8D7DA'    # Worst values
+
+    def highlight_min_max(series, inverse=False):
+        """
+        Highlight min/max values with color coding
+
+        Args:
+            series: Pandas Series of numeric values
+            inverse: If True, min=best (green), max=worst (red)
+
+        Returns:
+            List of CSS style strings
+        """
+        if series.empty or len(series) < 2:
+            return [''] * len(series)
+
+        min_val = series.min()
+        max_val = series.max()
+
+        if min_val == max_val:
+            return [''] * len(series)
+
+        styles = []
+        for val in series:
+            if pd.isna(val):
+                styles.append('')
+            elif inverse:
+                if val == min_val:
+                    styles.append(f'background-color: {GREEN_PASTEL}; color: black; font-weight: bold')
+                elif val == max_val:
+                    styles.append(f'background-color: {RED_PASTEL}; color: black; font-weight: bold')
+                else:
+                    styles.append('')
+            else:
+                if val == max_val:
+                    styles.append(f'background-color: {GREEN_PASTEL}; color: black; font-weight: bold')
+                elif val == min_val:
+                    styles.append(f'background-color: {RED_PASTEL}; color: black; font-weight: bold')
+                else:
+                    styles.append('')
+
+        return styles
+
+    # Check if roster columns exist
+    has_roster_data = 'OptimalPoints' in standings_df.columns
+
+    # Start building styled dataframe
+    styled_df = standings_df.style
+
+    # Apply color coding to existing columns
+    styled_df = styled_df\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Avg PF/Game'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=True), subset=['Avg PA/Game'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Championships'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=True), subset=['Sackos'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Byes'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['RS Scoring Titles'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Roster Moves'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Avg Roster Moves'], axis=0)\
+        .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Avg Seed'], axis=0)
+    # Apply color coding to roster columns if they exist
+    if has_roster_data:
+        styled_df = styled_df\
+            .apply(lambda col: highlight_min_max(col, inverse=False), subset=['OptimalPoints'], axis=0)\
+            .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Efficiency%'], axis=0)\
+            .apply(lambda col: highlight_min_max(col, inverse=False), subset=['Decision%'], axis=0)\
+            .apply(lambda col: highlight_min_max(col, inverse=True), subset=['PointsLeftOnBench'], axis=0)\
+            .apply(lambda col: highlight_min_max(col, inverse=True), subset=['AvgLeftOnBench'], axis=0)
+
+    # Apply number formatting
+    format_dict = {
+        'Win %': lambda x: f"{x*100:.1f}%",
+        'Points For': '{:,.0f}',
+        'Points Against': '{:,.0f}',
+        'Avg PF/Game': '{:.2f}',
+        'Avg PA/Game': '{:.2f}',
+        'Avg Roster Moves': '{:.1f}',
+        'Avg Seed': '{:.2f}'
+    }
+
+    # Add roster column formatting if they exist
+    if has_roster_data:
+        format_dict.update({
+            'OptimalPoints': '{:,.0f}',
+            'Efficiency%': '{:.2f}%',
+            'Decision%': '{:.2f}%',
+            'PointsLeftOnBench': '{:,.0f}',
+            'AvgLeftOnBench': '{:.1f}'
+        })
+
+    styled_df = styled_df.format(format_dict)
+
+    # Display styled table
+    st.dataframe(
+        styled_df,
+        width='stretch',
+        hide_index=True
+    )
+
+    # Add interpretation text if roster data exists
+    if has_roster_data:
+        st.markdown("---")
+        st.markdown("**How to Read Roster Management Columns:**")
+        st.markdown("- **OptimalPoints**: Maximum possible points if optimal lineup was set each week (regular season only)")
+        st.markdown("- **Efficiency%**: How efficiently lineups were set (Actual / Optimal × 100)")
+        st.markdown("- **Decision%**: Percentage of optimal lineup players actually started")
+        st.markdown("- **PointsLeftOnBench**: Total points left on bench (Optimal - Actual)")
+        st.markdown("- **AvgLeftOnBench**: Average points left on bench per week")
+        st.markdown("- **Color Coding**: 🟢 Green = Best, 🔴 Red = Worst (only min/max highlighted)")
+        st.markdown("- **Note**: Roster data only available going back to 2019 season")
 
 
 def display_standings_table(standings_df):

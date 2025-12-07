@@ -150,6 +150,100 @@ def calculate_owner_team_stats(owner, teams_df, selected_years=None):
     }
 
 
+def calculate_owner_roster_stats(owner, rosters_df, games_df, selected_years):
+    """
+    Calculate aggregated roster management statistics across multiple seasons
+
+    Only includes seasons >= 2019 (when roster data exists) AND in selected_years
+
+    Args:
+        owner (str): Owner name
+        rosters_df (DataFrame): Full roster data
+        games_df (DataFrame): Full games data
+        selected_years (list): Years selected in filters
+
+    Returns:
+        dict or None: {
+            'OptimalPoints': float,
+            'Efficiency%': float,
+            'Decision%': float,
+            'PointsLeftOnBench': float,
+            'AvgLeftOnBench': float
+        }
+        Returns None if no roster data available
+    """
+    from utils.roster_optimizer import calculate_season_roster_efficiency
+
+    # Filter to years that have roster data (2019+) AND are in selected_years
+    available_years = [year for year in selected_years if year >= 2019]
+
+    if not available_years or rosters_df is None or rosters_df.empty:
+        return None
+
+    # Check if owner has ANY roster data
+    owner_rosters = rosters_df[rosters_df['Owner'] == owner]
+    if owner_rosters.empty:
+        return None
+
+    # Initialize aggregation variables
+    total_actual = 0
+    total_optimal = 0
+    total_points_left_on_bench = 0
+    total_correct_decisions = 0
+    total_decisions = 0
+    total_weeks = 0
+
+    # Aggregate across each year with roster data
+    for year in available_years:
+        # Check if owner has roster data for this year
+        year_owner_rosters = owner_rosters[owner_rosters['Year'] == year]
+        if year_owner_rosters.empty:
+            continue
+
+        # Get year-specific data
+        year_rosters = rosters_df[rosters_df['Year'] == year]
+        year_games = games_df[games_df['Year'] == year]
+
+        # Calculate season efficiency
+        efficiency_df = calculate_season_roster_efficiency(year_rosters, year_games, year)
+
+        if efficiency_df.empty:
+            continue
+
+        # Get this owner's row
+        owner_row = efficiency_df[efficiency_df['Owner'] == owner]
+
+        if owner_row.empty:
+            continue
+
+        owner_row = owner_row.iloc[0]
+
+        # Aggregate
+        total_actual += owner_row['ActualPoints']
+        total_optimal += owner_row['OptimalPoints']
+        total_points_left_on_bench += owner_row['PointsLeftOnBench']
+        total_correct_decisions += owner_row['TotalCorrectDecisions']
+        total_decisions += owner_row['TotalDecisions']
+        total_weeks += owner_row['WeeksCalculated']
+
+    # If no data was found, return None
+    if total_weeks == 0:
+        return None
+
+    # Recalculate percentages from totals
+    efficiency_pct = (total_actual / total_optimal * 100) if total_optimal > 0 else 0
+    decision_pct = (total_correct_decisions / total_decisions * 100) if total_decisions > 0 else 0
+    avg_left_on_bench = total_points_left_on_bench / total_weeks if total_weeks > 0 else 0
+
+    return {
+        'OptimalPoints': total_optimal,
+        'Efficiency%': efficiency_pct,
+        'Decision%': decision_pct,
+        'PointsLeftOnBench': total_points_left_on_bench,
+        'AvgLeftOnBench': avg_left_on_bench
+    }
+
+
 def count_rs_scoring_titles(owner, full_games_df):
     """
     Count how many times an owner has led the league in regular season scoring
@@ -194,7 +288,7 @@ def count_rs_scoring_titles(owner, full_games_df):
     return titles
 
 
-def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, full_games_df=None):
+def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, full_games_df=None, rosters_df=None):
     """
     Calculate comprehensive statistics for an owner
 
@@ -204,6 +298,7 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
         teams_df (DataFrame): Teams data
         selected_years (list, optional): List of years to filter by
         full_games_df (DataFrame, optional): Full unfiltered games data for BYE calculation and RS scoring titles
+        rosters_df (DataFrame, optional): Roster data for calculating roster management stats (2019+ only)
 
     Returns:
         dict: Complete statistics for the owner
@@ -233,8 +328,14 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
     rs_titles_df = full_games_df if full_games_df is not None else games_df
     rs_scoring_titles = count_rs_scoring_titles(owner, rs_titles_df)
 
-    # Combine all stats
-    return {
+    # Calculate roster management stats if data available
+    roster_stats = None
+    if rosters_df is not None and not rosters_df.empty:
+        games_for_roster = full_games_df if full_games_df is not None else games_df
+        roster_stats = calculate_owner_roster_stats(owner, rosters_df, games_for_roster, selected_years or [])
+
+    # Combine all stats - build dict in stages to ensure proper column order
+    stats_dict = {
         'Owner': owner,
         'Seasons': team_stats['num_seasons'],
         'Wins': record['wins'],
@@ -245,6 +346,20 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
         'Points Against': points['points_against'],
         'Avg PF/Game': avg_points_for,
         'Avg PA/Game': avg_points_against,
+    }
+
+    # Add roster stats if available (will be None if no data for this owner)
+    if roster_stats is not None:
+        stats_dict.update({
+            'OptimalPoints': roster_stats['OptimalPoints'],
+            'Efficiency%': roster_stats['Efficiency%'],
+            'Decision%': roster_stats['Decision%'],
+            'PointsLeftOnBench': roster_stats['PointsLeftOnBench'],
+            'AvgLeftOnBench': roster_stats['AvgLeftOnBench']
+        })
+
+    # Add remaining stats
+    stats_dict.update({
         'Championships': team_stats['championships'],
         'Sackos': team_stats['sackos'],
         'Byes': total_byes,
@@ -252,4 +367,6 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
         'Roster Moves': team_stats['total_roster_moves'],
         'Avg Roster Moves': team_stats['avg_roster_moves'],
         'Avg Seed': team_stats['avg_seed']
-    }
+    })
+
+    return stats_dict

@@ -797,3 +797,346 @@ def calculate_all_ties(games_df):
     # Sort by year (descending) then week (descending) to show most recent first
     records.sort(key=lambda x: (x['season'], int(x['details'].split('Week ')[1].split(' ')[0])), reverse=True)
     return records
+
+
+# ========================
+# ROSTER-BASED RECORDS (2019-2024 only)
+# ========================
+
+@st.cache_data
+def calculate_highest_scoring_player(rosters_df):
+    """
+    Find highest single-week player performance
+    (Roster data available 2019-2024 only)
+    """
+    records = []
+
+    # Only count players who actually played (exclude bench and IR)
+    starters = rosters_df[~rosters_df['LineupSlot'].isin(['BE', 'IR'])].copy()
+
+    for _, row in starters.iterrows():
+        if row['PointsScored'] > 0:
+            records.append({
+                'owner': row['Owner'],
+                'value': row['PointsScored'],
+                'season': int(row['Year']),
+                'details': f"Week {int(row['Week'])} - {row['PlayerName']} ({row['Position']})"
+            })
+
+    records.sort(key=lambda x: x['value'], reverse=True)
+    return records
+
+
+def calculate_highest_scoring_player_by_position(rosters_df, position):
+    """
+    Helper function to find highest single-week player performance by position
+
+    Args:
+        rosters_df: DataFrame with roster data
+        position: Position to filter (QB, RB, WR, TE, K, D/ST)
+
+    Returns:
+        List of records sorted by points scored
+    """
+    records = []
+
+    # Only count players who actually played (exclude bench and IR)
+    starters = rosters_df[~rosters_df['LineupSlot'].isin(['BE', 'IR'])].copy()
+
+    # Filter by position
+    position_players = starters[starters['Position'] == position].copy()
+
+    for _, row in position_players.iterrows():
+        if row['PointsScored'] > 0:
+            records.append({
+                'owner': row['Owner'],
+                'value': row['PointsScored'],
+                'season': int(row['Year']),
+                'details': f"Week {int(row['Week'])} - {row['PlayerName']}"
+            })
+
+    records.sort(key=lambda x: x['value'], reverse=True)
+    return records
+
+
+@st.cache_data
+def calculate_highest_scoring_qb(rosters_df):
+    """Find highest single-week QB performance"""
+    return calculate_highest_scoring_player_by_position(rosters_df, 'QB')
+
+
+@st.cache_data
+def calculate_highest_scoring_rb(rosters_df):
+    """Find highest single-week RB performance"""
+    return calculate_highest_scoring_player_by_position(rosters_df, 'RB')
+
+
+@st.cache_data
+def calculate_highest_scoring_wr(rosters_df):
+    """Find highest single-week WR performance"""
+    return calculate_highest_scoring_player_by_position(rosters_df, 'WR')
+
+
+@st.cache_data
+def calculate_highest_scoring_te(rosters_df):
+    """Find highest single-week TE performance"""
+    return calculate_highest_scoring_player_by_position(rosters_df, 'TE')
+
+
+@st.cache_data
+def calculate_highest_scoring_k(rosters_df):
+    """Find highest single-week K performance"""
+    return calculate_highest_scoring_player_by_position(rosters_df, 'K')
+
+
+@st.cache_data
+def calculate_highest_scoring_dst(rosters_df):
+    """Find highest single-week D/ST performance"""
+    return calculate_highest_scoring_player_by_position(rosters_df, 'D/ST')
+
+
+@st.cache_data
+def calculate_highest_scoring_incorrectly_benched(rosters_df, games_df):
+    """
+    Find highest-scoring benched players that SHOULD have been started
+    These are players in the optimal lineup who were left on the bench
+    (Most costly incorrect decisions)
+    (Roster data available 2019-2024 only)
+    """
+    from utils.roster_optimizer import calculate_optimal_lineup
+
+    records = []
+
+    # Process each year
+    for year in sorted(rosters_df['Year'].unique()):
+        year_rosters = rosters_df[rosters_df['Year'] == year]
+        year_games = games_df[games_df['Year'] == year]
+        regular_season_weeks = sorted(
+            year_games[year_games['Game Type'] == 'Regular Season']['Week'].unique()
+        )
+
+        # Process each owner and week
+        for owner in year_rosters['Owner'].unique():
+            for week in regular_season_weeks:
+                # Calculate optimal lineup
+                optimal_result = calculate_optimal_lineup(year_rosters, owner, week)
+
+                if not optimal_result:
+                    continue
+
+                # Get optimal player IDs and actual starter IDs
+                optimal_ids = {p['PlayerId'] for p in optimal_result['optimal_lineup']}
+                actual_ids = {p['PlayerId'] for p in optimal_result['actual_lineup']}
+
+                # Find players in optimal but NOT started (the mistakes!)
+                benched_optimal_ids = optimal_ids - actual_ids
+
+                if not benched_optimal_ids:
+                    continue  # No mistakes this week
+
+                # Get details of these incorrectly benched optimal players
+                week_roster = year_rosters[
+                    (year_rosters['Owner'] == owner) &
+                    (year_rosters['Week'] == week)
+                ]
+
+                for _, player in week_roster.iterrows():
+                    if player['PlayerId'] in benched_optimal_ids:
+                        records.append({
+                            'owner': owner,
+                            'value': player['PointsScored'],
+                            'season': int(year),
+                            'details': f"Week {int(week)} - {player['PlayerName']} ({player['Position']}) - {player['PointsScored']:.1f} pts benched"
+                        })
+
+    records.sort(key=lambda x: x['value'], reverse=True)
+    return records
+
+
+@st.cache_data
+def calculate_best_roster_efficiency_season(rosters_df, games_df):
+    """
+    Find best roster management efficiency by season
+    (Roster data available 2019-2024 only)
+    """
+    from utils.roster_optimizer import calculate_season_roster_efficiency
+
+    records = []
+
+    for year in sorted(rosters_df['Year'].unique()):
+        year_rosters = rosters_df[rosters_df['Year'] == year]
+        efficiency_df = calculate_season_roster_efficiency(year_rosters, games_df, year)
+
+        if not efficiency_df.empty:
+            for _, row in efficiency_df.iterrows():
+                records.append({
+                    'owner': row['Owner'],
+                    'value': row['Efficiency%'],
+                    'season': int(year),
+                    'details': f"{row['ActualPoints']:.1f} of {row['OptimalPoints']:.1f} possible points"
+                })
+
+    records.sort(key=lambda x: x['value'], reverse=True)
+    return records
+
+
+@st.cache_data
+def calculate_best_decision_pct_season(rosters_df, games_df):
+    """
+    Find best lineup decision % by season
+    (Roster data available 2019-2024 only)
+    """
+    from utils.roster_optimizer import calculate_season_roster_efficiency
+
+    records = []
+
+    for year in sorted(rosters_df['Year'].unique()):
+        year_rosters = rosters_df[rosters_df['Year'] == year]
+        efficiency_df = calculate_season_roster_efficiency(year_rosters, games_df, year)
+
+        if not efficiency_df.empty:
+            for _, row in efficiency_df.iterrows():
+                # Calculate total weeks
+                total_weeks = int(row['ActualPoints'] / row['AvgPointsPerWeek']) if row['AvgPointsPerWeek'] > 0 else 0
+                records.append({
+                    'owner': row['Owner'],
+                    'value': row['Decision%'],
+                    'season': int(year),
+                    'details': f"{total_weeks} weeks - {row['Efficiency%']:.1f}% efficiency"
+                })
+
+    records.sort(key=lambda x: x['value'], reverse=True)
+    return records
+
+
+@st.cache_data
+def calculate_highest_potential_win_diff(games_df):
+    """
+    Find seasons with highest potential win differential
+    (Games that could have been won with different schedule)
+    """
+    from components.schedule_comparison import (
+        calculate_schedule_swap_record,
+        get_owner_schedule,
+        get_actual_record
+    )
+
+    records = []
+
+    # Process each season
+    for year in sorted(games_df['Year'].unique()):
+        year_games = games_df[games_df['Year'] == year]
+        regular_season = year_games[year_games['Game Type'] == 'Regular Season']
+
+        if regular_season.empty:
+            continue
+
+        owners = pd.concat([
+            regular_season['HomeManager'],
+            regular_season['AwayManager']
+        ]).unique()
+        owners = [o for o in owners if o != 'BYE']
+
+        # For each owner, calculate max possible wins with any schedule
+        for owner in owners:
+            actual = get_actual_record(owner, regular_season)
+            actual_wins = actual['wins']
+
+            max_wins = actual_wins
+            best_schedule_owner = owner
+
+            # Try each other owner's schedule
+            for other_owner in owners:
+                if other_owner == owner:
+                    continue
+
+                other_schedule = get_owner_schedule(other_owner, regular_season)
+                hypothetical = calculate_schedule_swap_record(
+                    owner, other_owner, other_schedule, regular_season
+                )
+
+                if hypothetical['wins'] > max_wins:
+                    max_wins = hypothetical['wins']
+                    best_schedule_owner = other_owner
+
+            # Win differential = max possible - actual
+            win_diff = max_wins - actual_wins
+
+            records.append({
+                'owner': owner,
+                'value': win_diff,
+                'season': int(year),
+                'details': f"Actual: {actual_wins} wins, Could have won {max_wins} with {best_schedule_owner}'s schedule"
+            })
+
+    records.sort(key=lambda x: x['value'], reverse=True)
+    return records
+
+
+@st.cache_data
+def calculate_lowest_potential_win_diff(games_df):
+    """
+    Find seasons with lowest potential win differential
+    (Biggest DECREASE in wins with worst-case schedule)
+
+    Captures negative differentials where owners would have performed worse
+    with a different schedule. Example: 9-5 actual → 4-10 with harder schedule = -5 differential
+    """
+    from components.schedule_comparison import (
+        calculate_schedule_swap_record,
+        get_owner_schedule,
+        get_actual_record
+    )
+
+    records = []
+
+    # Process each season
+    for year in sorted(games_df['Year'].unique()):
+        year_games = games_df[games_df['Year'] == year]
+        regular_season = year_games[year_games['Game Type'] == 'Regular Season']
+
+        if regular_season.empty:
+            continue
+
+        owners = pd.concat([
+            regular_season['HomeManager'],
+            regular_season['AwayManager']
+        ]).unique()
+        owners = [o for o in owners if o != 'BYE']
+
+        # For each owner, calculate MIN possible wins with any schedule
+        for owner in owners:
+            actual = get_actual_record(owner, regular_season)
+            actual_wins = actual['wins']
+
+            min_wins = actual_wins
+            worst_schedule_owner = owner
+
+            # Try each other owner's schedule
+            for other_owner in owners:
+                if other_owner == owner:
+                    continue
+
+                other_schedule = get_owner_schedule(other_owner, regular_season)
+                hypothetical = calculate_schedule_swap_record(
+                    owner, other_owner, other_schedule, regular_season
+                )
+
+                # Track MINIMUM wins (worst case scenario)
+                if hypothetical['wins'] < min_wins:
+                    min_wins = hypothetical['wins']
+                    worst_schedule_owner = other_owner
+
+            # Win differential = min possible - actual (can be NEGATIVE)
+            win_diff = min_wins - actual_wins
+
+            records.append({
+                'owner': owner,
+                'value': win_diff,
+                'season': int(year),
+                'details': f"Actual: {actual_wins} wins, Would have won only {min_wins} with {worst_schedule_owner}'s schedule ({win_diff:+d} differential)"
+            })
+
+    # Sort by value ascending (lowest differential first = most negative)
+    records.sort(key=lambda x: x['value'])
+    return records

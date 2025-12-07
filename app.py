@@ -1,8 +1,8 @@
 import streamlit as st
 import streamlit.components.v1 as components
-from utils.data_loader import load_data, get_unique_years, get_unique_owners
+from utils.data_loader import load_data, load_roster_data, get_unique_years, get_unique_owners
 from components.filters import create_multiselect_filters, apply_filters
-from components.standings import create_alltime_standings, create_season_standings, display_standings_table
+from components.standings import create_alltime_standings, create_season_standings, display_standings_table, display_season_standings_with_styling, display_alltime_standings_with_styling
 from components.playoff_bracket import create_playoff_bracket
 from components.head_to_head import display_head_to_head_comparison
 from components.schedule_comparison import display_schedule_comparison
@@ -17,6 +17,7 @@ st.set_page_config(
 
 # Load data
 games_df, teams_df = load_data()
+rosters_df = load_roster_data()
 
 # Title
 st.title("🏈 Fantasy Football League History Dashboard")
@@ -40,15 +41,17 @@ with tabs[0]:
     filtered_games = apply_filters(games_df, selected_filters)
 
     # Create and display all-time standings
-    display_standings = create_alltime_standings(
+    standings_df = create_alltime_standings(
         games_df,
         teams_df,
         filtered_games,
         selected_filters['owners'],
-        selected_filters['years']
+        selected_filters['years'],
+        rosters_df  # Pass roster data for roster management stats
     )
 
-    display_standings_table(display_standings)
+    # Use styled display function
+    display_alltime_standings_with_styling(standings_df)
 
     # Summary statistics
     st.markdown("---")
@@ -76,7 +79,7 @@ with tabs[0]:
 # LEAGUE RECORDS TAB
 # ============================================================================
 with tabs[1]:
-    display_record_books_tab(games_df, teams_df)
+    display_record_books_tab(games_df, teams_df, rosters_df)
 
 # ============================================================================
 # SEASON TABS
@@ -113,8 +116,16 @@ for idx, year in enumerate(available_years, start=2):
         # Season standings (Regular Season only)
         st.subheader(f"{year} Regular Season Standings")
 
-        season_standings = create_season_standings(year, year_games, year_teams)
-        display_standings_table(season_standings)
+        # Get roster data if available (2019+)
+        year_rosters_for_standings = None
+        if year >= 2019:
+            year_rosters_for_standings = rosters_df[rosters_df['Year'] == year]
+
+        # Create standings with roster data merged in
+        season_standings = create_season_standings(year, year_games, year_teams, year_rosters_for_standings)
+
+        # Display with styling
+        display_season_standings_with_styling(season_standings, year)
 
         st.markdown("---")
 

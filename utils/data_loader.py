@@ -270,3 +270,41 @@ def get_unique_game_types(games_df):
         list: Sorted list of unique game types
     """
     return sorted(games_df['Game Type'].unique())
+
+
+def standardize_roster_owner_names(rosters_df):
+    """
+    Standardize owner names in Rosters.csv to match historical format
+
+    Args:
+        rosters_df (DataFrame): Raw rosters data
+
+    Returns:
+        DataFrame: Rosters with standardized owner names
+    """
+    # Mapping for Rosters.csv owner names
+    roster_owner_map = {
+        'Evan Browne': 'AJ',
+        # Add more mappings here if needed in the future
+    }
+
+    # Apply mapping
+    rosters_df['Owner'] = rosters_df['Owner'].replace(roster_owner_map)
+
+    return rosters_df
+
+
+@st.cache_data
+def load_roster_data():
+    """
+    Load roster data from CSV with standardized owner names
+
+    Returns:
+        DataFrame: Rosters data (2019-2024) with standardized names
+    """
+    try:
+        rosters_df = pd.read_csv('Rosters.csv')
+        rosters_df = standardize_roster_owner_names(rosters_df)
+        return rosters_df
+    except FileNotFoundError:
+        return pd.DataFrame()
