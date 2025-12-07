@@ -3,6 +3,7 @@ Roster Optimizer for Fantasy Football Dashboard
 Calculates optimal lineups and evaluates roster management efficiency
 """
 
+import streamlit as st
 import pandas as pd
 
 
@@ -178,6 +179,7 @@ def calculate_optimal_lineup(year_rosters, owner, week):
     }
 
 
+@st.cache_data
 def calculate_season_roster_efficiency(year_rosters, games_df, year):
     """
     Calculate roster management efficiency for all owners in a season (regular season only)

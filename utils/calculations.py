@@ -2,6 +2,7 @@
 Statistical calculation utilities for Fantasy Football Dashboard
 """
 
+import streamlit as st
 import pandas as pd
 
 
@@ -150,6 +151,7 @@ def calculate_owner_team_stats(owner, teams_df, selected_years=None):
     }
 
 
+@st.cache_data
 def calculate_owner_roster_stats(owner, rosters_df, games_df, selected_years):
     """
     Calculate aggregated roster management statistics across multiple seasons
@@ -160,7 +162,7 @@ def calculate_owner_roster_stats(owner, rosters_df, games_df, selected_years):
         owner (str): Owner name
         rosters_df (DataFrame): Full roster data
         games_df (DataFrame): Full games data
-        selected_years (list): Years selected in filters
+        selected_years (tuple): Years selected in filters (MUST be tuple for caching)
 
     Returns:
         dict or None: {
@@ -332,7 +334,12 @@ def calculate_all_owner_stats(owner, games_df, teams_df, selected_years=None, fu
     roster_stats = None
     if rosters_df is not None and not rosters_df.empty:
         games_for_roster = full_games_df if full_games_df is not None else games_df
-        roster_stats = calculate_owner_roster_stats(owner, rosters_df, games_for_roster, selected_years or [])
+        roster_stats = calculate_owner_roster_stats(
+            owner,
+            rosters_df,
+            games_for_roster,
+            tuple(selected_years) if selected_years else ()
+        )
 
     # Combine all stats - build dict in stages to ensure proper column order
     stats_dict = {

@@ -800,14 +800,14 @@ def calculate_all_ties(games_df):
 
 
 # ========================
-# ROSTER-BASED RECORDS (2019-2024 only)
+# ROSTER-BASED RECORDS (Data goes back to 2019)
 # ========================
 
 @st.cache_data
 def calculate_highest_scoring_player(rosters_df):
     """
     Find highest single-week player performance
-    (Roster data available 2019-2024 only)
+    (Roster data available going back to 2019)
     """
     records = []
 
@@ -827,6 +827,7 @@ def calculate_highest_scoring_player(rosters_df):
     return records
 
 
+@st.cache_data
 def calculate_highest_scoring_player_by_position(rosters_df, position):
     """
     Helper function to find highest single-week player performance by position
@@ -901,7 +902,7 @@ def calculate_highest_scoring_incorrectly_benched(rosters_df, games_df):
     Find highest-scoring benched players that SHOULD have been started
     These are players in the optimal lineup who were left on the bench
     (Most costly incorrect decisions)
-    (Roster data available 2019-2024 only)
+    (Roster data available going back to 2019)
     """
     from utils.roster_optimizer import calculate_optimal_lineup
 
@@ -957,7 +958,7 @@ def calculate_highest_scoring_incorrectly_benched(rosters_df, games_df):
 def calculate_best_roster_efficiency_season(rosters_df, games_df):
     """
     Find best roster management efficiency by season
-    (Roster data available 2019-2024 only)
+    (Roster data available going back to 2019)
     """
     from utils.roster_optimizer import calculate_season_roster_efficiency
 
@@ -984,7 +985,7 @@ def calculate_best_roster_efficiency_season(rosters_df, games_df):
 def calculate_best_decision_pct_season(rosters_df, games_df):
     """
     Find best lineup decision % by season
-    (Roster data available 2019-2024 only)
+    (Roster data available going back to 2019)
     """
     from utils.roster_optimizer import calculate_season_roster_efficiency
 

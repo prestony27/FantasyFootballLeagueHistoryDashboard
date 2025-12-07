@@ -141,12 +141,13 @@ def get_head_to_head_games(owner1, owner2, games_df):
     return pd.DataFrame(display_games)
 
 
-def build_h2h_matrix_data(all_owners, games_df):
+@st.cache_data
+def build_h2h_matrix_data(all_owners_tuple, games_df):
     """
     Build complete matrix data for all head-to-head matchups
 
     Args:
-        all_owners (list): List of all owner names
+        all_owners_tuple (tuple): Tuple of all owner names (for caching)
         games_df (DataFrame): All games data
 
     Returns:
@@ -155,6 +156,8 @@ def build_h2h_matrix_data(all_owners, games_df):
             'owners': list of owners (sorted by custom order)
         }
     """
+    # Convert tuple back to list for processing
+    all_owners = list(all_owners_tuple)
     # Define custom ordering for matrix display
     CUSTOM_ORDER = [
         'Zaq', 'Clark', 'OP', 'Tanner', 'Preston',
@@ -413,7 +416,7 @@ def display_head_to_head_comparison(games_df, all_owners):
 
     # Build and display matrix
     with st.spinner("Calculating head-to-head matrix..."):
-        matrix_result = build_h2h_matrix_data(all_owners, games_df)
+        matrix_result = build_h2h_matrix_data(tuple(all_owners), games_df)
 
     matrix_df = create_h2h_matrix_dataframe(matrix_result)
 
